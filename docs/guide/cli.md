@@ -17,6 +17,7 @@ code-coverage-report [options] [-- <vitest-args...>]
 | `--coverage-file, -c <path>` | `<root>/coverage/coverage-final.json` | Explicit path to the Istanbul/V8 JSON coverage report.                                                |
 | `--port, -p <number>`      | `5179`                           | First port to try. If busy, the next free port is used and logged.                                         |
 | `--watch, -w`              | off                              | Run `vitest run --watch --coverage --coverage.reporter=json` and keep the viewer open.                     |
+| `--export, -e <dir>`       | off                              | Write a static report (viewer, `meta.json`, `data.json`, `sources/`) to `<dir>` and exit. Empties `<dir>` first. |
 | `--run-vitest`             | off                              | Run `vitest run --coverage --coverage.reporter=json` once, then start the viewer.                          |
 | `--no-vitest`              | **on**                           | Do **not** run Vitest. Just serve the existing coverage JSON. This is the default.                         |
 | `--open` / `--no-open`     | `--open`                         | Control whether the browser auto-opens once the server is ready.                                           |
@@ -72,6 +73,15 @@ code-coverage-report --coverage-file ./artifacts/coverage/coverage-final.json
 ```bash
 code-coverage-report --port 5180 --no-open
 ```
+
+### Export a static report for a web server
+
+```bash
+code-coverage-report --export dist/coverage
+```
+
+All URLs in the export are relative, so it works from any sub-path. The export contains your source
+code: protect that path on the web server if the code is not public.
 
 ## How coverage is discovered
 
