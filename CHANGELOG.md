@@ -1,5 +1,12 @@
 # vitest-code-coverage-report
 
+## 1.3.0
+
+### Minor Changes
+
+- Add `--export <dir>` (`-e`): writes a self-contained static report (viewer, `meta.json`, `data.json` and covered sources under `sources/`) that any static web server can host from any sub-path. Paths inside the project root are stored relative to it.
+- The viewer now uses relative asset and data URLs, so it also works when served from a sub-path.
+
 ## 1.2.7
 
 ### Patch Changes

@@ -74,6 +74,7 @@ code-coverage-report --root ./my-app --port 5180 --no-open
 - `--root, -r <path>`: target project root (default: current directory)
 - `--coverage-file, -c <path>`: explicit coverage JSON path
 - `--port, -p <number>`: first port to try (default: `5179`; uses the next free port if busy)
+- `--export, -e <dir>`: write a static report to `<dir>` instead of starting the viewer (see [Static export](#static-export-host-the-report-on-a-server))
 - `--watch, -w`: run `vitest run --watch --coverage --coverage.reporter=json`, then keep the viewer open
 - `--run-vitest`: run `vitest run --coverage --coverage.reporter=json` once, then start the viewer
 - `--no-vitest`: do not run Vitest (this is the default)
@@ -112,6 +113,24 @@ Explicit “viewer only” (same as default; useful in scripts for clarity):
 ```bash
 npx code-coverage-report --no-vitest
 ```
+
+## Static export (host the report on a server)
+
+`--export <dir>` writes a self-contained report instead of starting the viewer:
+
+```bash
+npx vitest run --coverage --coverage.reporter=json
+npx code-coverage-report --export dist/coverage
+```
+
+The folder contains `index.html`, the viewer assets, `meta.json`, `data.json` and a copy of every covered
+source file under `sources/`. All URLs are relative, so any static web server can serve it from any
+sub-path (for example `https://example.com/coverage/`). Paths inside the project root are stored relative
+to it, so the export does not contain the build machine's folder layout.
+
+The export folder is emptied before writing, and it may not be the project root or a folder that
+contains it. The export includes your source code, so restrict access to it on the web server if the
+code is not public.
 
 ## NPM script example
 

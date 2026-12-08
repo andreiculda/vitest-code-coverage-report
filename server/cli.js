@@ -20,6 +20,7 @@ function parseArgs (argv) {
         open: true,
         runVitest: false,
         watch: false,
+        exportDir: null,
         vitestArgs: [],
     }
 
@@ -50,6 +51,9 @@ function parseArgs (argv) {
             options.runVitest = true
         } else if (arg === '--watch' || arg === '-w') {
             options.watch = true
+        } else if (arg === '--export' || arg === '-e') {
+            options.exportDir = path.resolve(argv[i + 1] || '')
+            i += 1
         }
     }
 
@@ -59,6 +63,12 @@ function parseArgs (argv) {
         options.watch = false
     } else if (options.watch) {
         options.runVitest = true
+    }
+
+    // A static export is a one-off build step: never watch, never start a server or open a browser.
+    if (options.exportDir) {
+        options.watch = false
+        options.open = false
     }
 
     return options
@@ -75,6 +85,7 @@ Options:
   -c, --coverage-file <path>    Coverage JSON path (defaults to <root>/coverage/coverage-final.json)
   -p, --port <number>           First port to try (default: 5179; uses next free if busy)
   -w, --watch                   Run Vitest in watch mode with coverage (starts viewer + Vitest)
+  -e, --export <dir>            Write a static report (HTML, coverage data, sources) to <dir> instead of serving it
       --run-vitest              Run Vitest once with coverage, then start viewer
       --no-vitest               Do not run Vitest (default)
       --open                    Open browser on start (default)
@@ -218,6 +229,68 @@ function createServer ({ root, coverageFile, distDir }) {
     })
 }
 
+/**
+ * Writes a self-contained static report to `exportDir`: the viewer build, `meta.json`, `data.json` and every
+ * covered source file under `sources/<path relative to root>`. Paths inside `root` are stored relative to it,
+ * so the export does not reveal the build machine's folder layout and can be served from any sub-path.
+ * @param {{ root: string, coverageFile: string, distDir: string, exportDir: string }} options
+ * @returns {{ fileCount: number, sourceCount: number }}
+ */
+export function exportStaticReport ({ root, coverageFile, distDir, exportDir }) {
+    if (!fs.existsSync(coverageFile)) {
+        throw new Error(`Coverage file not found at ${coverageFile}. Run vitest with --coverage first.`)
+    }
+    // The export folder is wiped first, so it must never be the project root or one of its ancestors.
+    const relativeToExport = path.relative(exportDir, root)
+    if (relativeToExport === '' || (!relativeToExport.startsWith('..') && !path.isAbsolute(relativeToExport))) {
+        throw new Error(`--export ${exportDir} must not be the project root or contain it`)
+    }
+
+    fs.rmSync(exportDir, { recursive: true, force: true })
+    fs.mkdirSync(exportDir, { recursive: true })
+    fs.cpSync(distDir, exportDir, { recursive: true })
+
+    const indexPath = path.resolve(exportDir, 'index.html')
+    const indexHtml = fs.readFileSync(indexPath, 'utf-8')
+    fs.writeFileSync(
+        indexPath,
+        indexHtml.replace('<head>', '<head>\n        <meta name="coverage-report-mode" content="static" />'),
+    )
+
+    const coverage = JSON.parse(fs.readFileSync(coverageFile, 'utf-8'))
+    const exportedCoverage = {}
+    const sourcesDir = path.resolve(exportDir, 'sources')
+    let sourceCount = 0
+
+    for (const [key, fileCoverage] of Object.entries(coverage)) {
+        const absolutePath = path.resolve(root, fileCoverage?.path ?? key)
+        if (!toSafeFilePath(root, absolutePath)) {
+            exportedCoverage[key] = fileCoverage
+            continue
+        }
+
+        const relativePath = path.relative(root, absolutePath).split(path.sep).join('/')
+        exportedCoverage[relativePath] = { ...fileCoverage, path: relativePath }
+
+        if (fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile()) {
+            const target = path.resolve(sourcesDir, ...relativePath.split('/'))
+            fs.mkdirSync(path.dirname(target), { recursive: true })
+            fs.copyFileSync(absolutePath, target)
+            sourceCount += 1
+        }
+    }
+
+    fs.writeFileSync(path.resolve(exportDir, 'data.json'), JSON.stringify(exportedCoverage))
+    fs.writeFileSync(path.resolve(exportDir, 'meta.json'), JSON.stringify({
+        projectRoot: '',
+        coverageExists: true,
+        coverageMtimeMs: fs.statSync(coverageFile).mtimeMs,
+        generatedAt: new Date().toISOString(),
+    }))
+
+    return { fileCount: Object.keys(exportedCoverage).length, sourceCount }
+}
+
 export async function runCli (argv = process.argv.slice(2)) {
     const options = parseArgs(argv)
     if (options.help) {
@@ -271,6 +344,12 @@ export async function runCli (argv = process.argv.slice(2)) {
                 })
             })
         }
+    }
+
+    if (options.exportDir) {
+        const { fileCount, sourceCount } = exportStaticReport({ root, coverageFile, distDir, exportDir: options.exportDir })
+        console.log(`Static coverage report written to ${options.exportDir} (${String(fileCount)} files, ${String(sourceCount)} sources)`)
+        return
     }
 
     const server = createServer({ root, coverageFile, distDir })

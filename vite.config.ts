@@ -86,6 +86,8 @@ export default defineConfig(({ mode }) => {
     )
 
     return {
+        // Relative asset URLs so a static export works from any sub-path (e.g. /coverage/).
+        base: './',
         plugins: [vue(), coverageServerPlugin(coverageRoot, coverageFile)],
         resolve: {
             alias: {

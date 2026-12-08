@@ -1,3 +1,4 @@
+import { dataUrl, isStaticReport, metaUrl } from './endpoints'
 import type {
     BranchMarker,
     CoverageMap,
@@ -314,7 +315,7 @@ export function useCoverage() {
         loading.value = true
         error.value = null
         try {
-            const metaRes = await fetch('/__cov/meta')
+            const metaRes = await fetch(metaUrl())
             if (!metaRes.ok) throw new Error(`meta endpoint ${metaRes.status}`)
             const meta = (await metaRes.json()) as {
                 projectRoot: string
@@ -327,7 +328,7 @@ export function useCoverage() {
                 throw new Error('coverage-final.json not found. Run `npm run test:coverage` in the project root first.')
             }
 
-            const dataRes = await fetch('/__cov/data')
+            const dataRes = await fetch(dataUrl())
             if (!dataRes.ok) throw new Error(`data endpoint ${dataRes.status}`)
             const coverage = (await dataRes.json()) as CoverageMap
 
@@ -350,7 +351,7 @@ export function useCoverage() {
     async function refreshIfCoverageChanged(): Promise<void> {
         if (loading.value) return
         try {
-            const metaRes = await fetch('/__cov/meta')
+            const metaRes = await fetch(metaUrl())
             if (!metaRes.ok) return
             const meta = (await metaRes.json()) as {
                 coverageExists: boolean
@@ -371,6 +372,8 @@ export function useCoverage() {
 
     function startAutoRefresh (): void {
         if (typeof window === 'undefined') return
+        // A static export never changes after it is written, so there is nothing to poll.
+        if (isStaticReport()) return
         if (refreshTimer !== null) return
         refreshTimer = window.setInterval(() => {
             void refreshIfCoverageChanged()
